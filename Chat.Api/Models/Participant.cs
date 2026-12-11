@@ -3,7 +3,7 @@ namespace Chat.Api.Models;
 
 public class Participant
 {
-    public Guid Id { get; set; } = Guid.NewGuid();
+    public Guid Id { get; set; }
 
     public Guid ConversationId { get; set; }
 

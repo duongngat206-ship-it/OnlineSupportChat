@@ -3,7 +3,7 @@ namespace Chat.Api.Models;
 
 public class Conversation
 {
-    public Guid Id { get; set; } = Guid.NewGuid();
+    public Guid Id { get; set; }
 
     public string Status { get; set; } = "Waiting";
 

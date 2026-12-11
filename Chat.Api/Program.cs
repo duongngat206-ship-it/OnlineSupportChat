@@ -2,6 +2,7 @@
 using Chat.Api.Data;
 using Chat.Api.Dtos;
 using Chat.Api.Models;
+using Chat.Api.Hubs;
 using Microsoft.EntityFrameworkCore;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -12,6 +13,8 @@ var connectionString = builder.Configuration
 
 builder.Services.AddDbContext<ChatDbContext>(options =>
     options.UseNpgsql(connectionString));
+
+builder.Services.AddSignalR();
 
 var app = builder.Build();
 
@@ -174,5 +177,7 @@ app.MapPost("/conversations/{id:guid}/close", async (
         conversation.ClosedAt
     });
 });
+
+app.MapHub<ChatHub>("/hubs/chat");
 
 app.Run();
