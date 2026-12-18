@@ -1,6 +1,8 @@
 
 using Chat.Api.Data;
+using Chat.Api.Events;
 using Chat.Api.Models;
+using Chat.Api.Services;
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.EntityFrameworkCore;
 
@@ -9,10 +11,14 @@ namespace Chat.Api.Hubs;
 public class ChatHub : Hub
 {
     private readonly ChatDbContext _db;
+    private readonly RabbitMqPublisher _publisher;
 
-    public ChatHub(ChatDbContext db)
+    public ChatHub(
+        ChatDbContext db,
+        RabbitMqPublisher publisher)
     {
         _db = db;
+        _publisher = publisher;
     }
 
     // Khach hang hoac nhan vien tham gia mot phien chat
@@ -95,6 +101,17 @@ public class ChatHub : Hub
 
         joined.Add(conversationId);
 
+        var joinedRoles = Context.Items["JoinedRoles"]
+            as Dictionary<Guid, string>;
+
+        if (joinedRoles == null)
+        {
+            joinedRoles = new Dictionary<Guid, string>();
+            Context.Items["JoinedRoles"] = joinedRoles;
+        }
+
+        joinedRoles[conversationId] = role;
+
         await Clients.Group(groupName).SendAsync(
             "UserJoined",
             displayName,
@@ -134,13 +151,34 @@ public class ChatHub : Hub
             throw new HubException("Phien chat khong con hoat dong.");
         }
 
+        var joinedRoles = Context.Items["JoinedRoles"]
+            as Dictionary<Guid, string>;
+
+        var senderRole = joinedRoles != null
+            && joinedRoles.TryGetValue(conversationId, out var role)
+                ? role
+                : "Customer";
+
+        var sentAt = DateTime.UtcNow;
+
+        var chatEvent = new ChatMessageEvent
+        {
+            ConversationId = conversationId,
+            SenderName = senderName,
+            SenderRole = senderRole,
+            Content = content,
+            SentAt = sentAt
+        };
+
+        await _publisher.PublishMessageAsync(chatEvent);
+
         var groupName = $"conversation_{conversationId}";
 
         await Clients.Group(groupName).SendAsync(
             "ReceiveMessage",
             senderName,
             content,
-            DateTime.UtcNow
+            sentAt
         );
     }
 

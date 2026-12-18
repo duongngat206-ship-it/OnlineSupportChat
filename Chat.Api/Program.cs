@@ -1,11 +1,29 @@
 
 using Chat.Api.Data;
 using Chat.Api.Dtos;
-using Chat.Api.Models;
+using Chat.Api.Events;
 using Chat.Api.Hubs;
+using Chat.Api.Models;
+using Chat.Api.Services;
 using Microsoft.EntityFrameworkCore;
+using RabbitMQ.Client;
 
 var builder = WebApplication.CreateBuilder(args);
+
+var rabbitConfig = builder.Configuration.GetSection("RabbitMQ");
+
+var factory = new ConnectionFactory
+{
+    HostName = rabbitConfig["HostName"] ?? "localhost",
+    Port = int.Parse(rabbitConfig["Port"] ?? "5672"),
+    UserName = rabbitConfig["UserName"] ?? "admin",
+    Password = rabbitConfig["Password"] ?? "SupportChat123"
+};
+
+var rabbitConnection = await factory.CreateConnectionAsync();
+
+builder.Services.AddSingleton<IConnection>(rabbitConnection);
+builder.Services.AddSingleton<RabbitMqPublisher>();
 
 // 1. Ket noi PostgreSQL
 var connectionString = builder.Configuration
@@ -17,6 +35,26 @@ builder.Services.AddDbContext<ChatDbContext>(options =>
 builder.Services.AddSignalR();
 
 var app = builder.Build();
+
+app.MapPost("/test/rabbitmq", async (
+    RabbitMqPublisher publisher) =>
+{
+    var message = new ChatMessageEvent
+    {
+        ConversationId = Guid.NewGuid(),
+        SenderName = "Nhan vien 01",
+        SenderRole = "Agent",
+        Content = "Test RabbitMQ",
+        SentAt = DateTime.UtcNow
+    };
+
+    await publisher.PublishMessageAsync(message);
+
+    return Results.Ok(new
+    {
+        message = "Da gui su kien vao RabbitMQ"
+    });
+});
 
 // 2. Kiem tra API
 app.MapGet("/", () => "Online Support Chat API is running");
