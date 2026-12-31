@@ -1,5 +1,4 @@
-﻿
-using Microsoft.AspNetCore.SignalR.Client;
+﻿using Microsoft.AspNetCore.SignalR.Client;
 
 Console.OutputEncoding = System.Text.Encoding.UTF8;
 
@@ -15,7 +14,7 @@ if (!Guid.TryParse(conversationInput, out Guid conversationId))
 }
 
 Console.Write("Nhap ten nhan vien: ");
-string agentName = Console.ReadLine() ?? "";
+string agentName = (Console.ReadLine() ?? "").Trim();
 
 if (string.IsNullOrWhiteSpace(agentName))
 {
@@ -34,7 +33,7 @@ connection.On<string, string, DateTime>(
     {
         Console.WriteLine();
         Console.WriteLine(
-            $"[{sentAt:HH:mm:ss}] {sender}: {content}"
+            $"[{sentAt.ToLocalTime():HH:mm:ss}] {sender}: {content}"
         );
         Console.Write("Nhan vien: ");
     }
@@ -49,6 +48,26 @@ connection.On<string, string>(
         Console.Write("Nhan vien: ");
     }
 );
+
+connection.On<Guid, DateTime?>(
+    "ConversationClosed",
+    (closedId, closedAt) =>
+    {
+        Console.WriteLine();
+        Console.WriteLine($"Phien chat {closedId} da duoc dong.");
+        Console.Write("Nhan vien: ");
+    }
+);
+
+connection.Reconnected += async _ =>
+{
+    await connection.InvokeAsync(
+        "JoinConversation",
+        conversationId,
+        agentName,
+        "Agent"
+    );
+};
 
 try
 {

@@ -125,6 +125,13 @@ public class ChatHub : Hub
         string senderName,
         string content)
     {
+        if (string.IsNullOrWhiteSpace(senderName))
+        {
+            throw new HubException("Ten nguoi gui khong duoc de trong.");
+        }
+
+        senderName = senderName.Trim();
+
         if (string.IsNullOrWhiteSpace(content))
         {
             throw new HubException("Noi dung tin nhan khong duoc de trong.");
@@ -170,7 +177,14 @@ public class ChatHub : Hub
             SentAt = sentAt
         };
 
-        await _publisher.PublishMessageAsync(chatEvent);
+        try
+        {
+            await _publisher.PublishMessageAsync(chatEvent);
+        }
+        catch (Exception ex)
+        {
+            throw new HubException($"Loi khi gui su kien tin nhan toi RabbitMQ: {ex.Message}");
+        }
 
         var groupName = $"conversation_{conversationId}";
 
@@ -192,6 +206,10 @@ public class ChatHub : Hub
         {
             return;
         }
+
+        var joinedRoles = Context.Items["JoinedRoles"]
+            as Dictionary<Guid, string>;
+        joinedRoles?.Remove(conversationId);
 
         var groupName = $"conversation_{conversationId}";
 

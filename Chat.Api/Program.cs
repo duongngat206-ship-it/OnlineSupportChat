@@ -5,6 +5,7 @@ using Chat.Api.Events;
 using Chat.Api.Hubs;
 using Chat.Api.Models;
 using Chat.Api.Services;
+using Microsoft.AspNetCore.SignalR;
 using Microsoft.EntityFrameworkCore;
 using RabbitMQ.Client;
 
@@ -181,7 +182,8 @@ app.MapGet("/conversations/{id:guid}/messages", async (
 // 7. Dong phien chat
 app.MapPost("/conversations/{id:guid}/close", async (
     Guid id,
-    ChatDbContext db) =>
+    ChatDbContext db,
+    IHubContext<ChatHub> hubContext) =>
 {
     var conversation = await db.Conversations
         .FirstOrDefaultAsync(c => c.Id == id);
@@ -206,6 +208,12 @@ app.MapPost("/conversations/{id:guid}/close", async (
     conversation.ClosedAt = DateTime.UtcNow;
 
     await db.SaveChangesAsync();
+
+    await hubContext.Clients.Group($"conversation_{id}").SendAsync(
+        "ConversationClosed",
+        conversation.Id,
+        conversation.ClosedAt
+    );
 
     return Results.Ok(new
     {

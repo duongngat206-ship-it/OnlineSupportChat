@@ -1,30 +1,75 @@
-﻿
+﻿using System.Net.Http.Json;
+using System.Text.Json;
 using Microsoft.AspNetCore.SignalR.Client;
 
 Console.OutputEncoding = System.Text.Encoding.UTF8;
 
+const string BaseApiUrl = "http://localhost:5200";
+
 Console.WriteLine("===== CUSTOMER CLIENT =====");
 
-Console.Write("Nhap ID phien chat: ");
+Console.Write("Nhap ID phien chat (bo trong de tao phien moi): ");
 string conversationInput = Console.ReadLine() ?? "";
 
-if (!Guid.TryParse(conversationInput, out Guid conversationId))
+Guid conversationId;
+string customerName;
+
+if (string.IsNullOrWhiteSpace(conversationInput))
 {
-    Console.WriteLine("ID phien chat khong hop le.");
-    return;
+    Console.Write("Nhap ten khach hang: ");
+    customerName = (Console.ReadLine() ?? "").Trim();
+
+    if (string.IsNullOrWhiteSpace(customerName))
+    {
+        Console.WriteLine("Ten khach hang khong duoc de trong.");
+        return;
+    }
+
+    using var httpClient = new HttpClient { BaseAddress = new Uri(BaseApiUrl) };
+    try
+    {
+        var createResponse = await httpClient.PostAsJsonAsync(
+            "/conversations",
+            new { customerName }
+        );
+
+        if (!createResponse.IsSuccessStatusCode)
+        {
+            var errorBody = await createResponse.Content.ReadAsStringAsync();
+            Console.WriteLine($"Khong the tao phien chat ({(int)createResponse.StatusCode}): {errorBody}");
+            return;
+        }
+
+        var payload = await createResponse.Content.ReadFromJsonAsync<JsonElement>();
+        conversationId = payload.GetProperty("id").GetGuid();
+        Console.WriteLine($"Da tao phien chat moi: {conversationId}");
+    }
+    catch (Exception ex)
+    {
+        Console.WriteLine($"Loi khi tao phien chat: {ex.Message}");
+        return;
+    }
 }
-
-Console.Write("Nhap ten khach hang: ");
-string customerName = Console.ReadLine() ?? "";
-
-if (string.IsNullOrWhiteSpace(customerName))
+else
 {
-    Console.WriteLine("Ten khach hang khong duoc de trong.");
-    return;
+    if (!Guid.TryParse(conversationInput, out conversationId))
+    {
+        Console.WriteLine("ID phien chat khong hop le.");
+        return;
+    }
+
+    Console.Write("Nhap ten khach hang: ");
+    customerName = (Console.ReadLine() ?? "").Trim();
+
+    if (string.IsNullOrWhiteSpace(customerName))
+    {
+        Console.WriteLine("Ten khach hang khong duoc de trong.");
+        return;
+    }
 }
 
 var connection = new HubConnectionBuilder()
-    .WithUrl("http://localhost:5200/hubs/chat")
+    .WithUrl($"{BaseApiUrl}/hubs/chat")
     .WithAutomaticReconnect()
     .Build();
 
@@ -35,7 +80,7 @@ connection.On<string, string, DateTime>(
     {
         Console.WriteLine();
         Console.WriteLine(
-            $"[{sentAt:HH:mm:ss}] {sender}: {content}"
+            $"[{sentAt.ToLocalTime():HH:mm:ss}] {sender}: {content}"
         );
         Console.Write("Ban: ");
     }
@@ -51,6 +96,27 @@ connection.On<string, string>(
         Console.Write("Ban: ");
     }
 );
+
+// Lang nghe thong bao dong phien chat
+connection.On<Guid, DateTime?>(
+    "ConversationClosed",
+    (closedId, closedAt) =>
+    {
+        Console.WriteLine();
+        Console.WriteLine($"Phien chat {closedId} da duoc dong.");
+        Console.Write("Ban: ");
+    }
+);
+
+connection.Reconnected += async _ =>
+{
+    await connection.InvokeAsync(
+        "JoinConversation",
+        conversationId,
+        customerName,
+        "Customer"
+    );
+};
 
 try
 {
